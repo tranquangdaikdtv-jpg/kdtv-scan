@@ -109,7 +109,7 @@
     document.title = 'Quét hồ sơ liên tục'; $('title').textContent = 'Quét SĐK liên tục';
     const css = document.createElement('style'); css.textContent = `.view{height:62vh}.frame{width:94vw;height:62vw;max-height:52vh;border-width:4px}
       #res{margin:10px 12px;border-radius:16px;padding:12px 14px;background:#fff;color:#133d24;text-align:left}#res .sdk{font-size:1.5rem;font-weight:700}
-      #res .who{font-size:1.35rem;font-weight:700}#res.no{background:#fde2e1;color:#7a1712}#res.wait{background:#fff3cd;color:#664d03}
+      #res .who{font-size:1.45rem;font-weight:800;display:inline-block;padding:2px 12px;border-radius:999px;color:#fff;margin:4px 0}#res .day{font-size:1.25rem}#res .day b{font-size:1.4rem}#hist .nm{font-weight:700;padding:0 8px;border-radius:999px;color:#fff}#res.no{background:#fde2e1;color:#7a1712}#res.wait{background:#fff3cd;color:#664d03}
       #hist{margin:0 12px 16px;font-size:.92rem}#hist div{display:flex;gap:8px;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.12);padding:5px 2px}`;
     document.head.appendChild(css);
     $('msg').insertAdjacentHTML('afterend', '<div id="res" style="display:none"></div><div id="hist"></div>');
@@ -144,16 +144,20 @@
     const hist = []; let last = '', lastT = 0;
     const isMsm = k => /^N\d{7}$/i.test(k);   // tem QR Mã số mẫu (VD N1006201)
     const lbl = k => (isMsm(k) ? 'Mẫu ' : 'SĐK ') + k;
-    const setHist = (k, t) => { const i = hist.findIndex(x => x.k === k); if (i >= 0) hist.splice(i, 1); hist.unshift({ k, t }); hist.length = Math.min(hist.length, 30);
-      $('hist').innerHTML = hist.map(x => `<div><b>${esc(x.k)}</b><span>${esc(x.t)}</span></div>`).join(''); };
+    // Mỗi cán bộ 1 màu cố định (tính từ tên) – nhìn là phân biệt người kiểm
+    const PAL = ['#1565c0', '#2e7d32', '#6a1b9a', '#c62828', '#00838f', '#ad1457', '#5d4037', '#827717', '#283593', '#00695c', '#4527a0', '#e65100', '#0277bd', '#558b2f', '#8e24aa', '#b71c1c'];
+    const col = n => { let h = 0; for (const c of String(n || '').toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PAL[h % PAL.length]; };
+    const chip = n => `<span class="nm" style="background:${col(n)}">${esc(n)}</span>`;
+    const setHist = (k, t, n, d) => { const i = hist.findIndex(x => x.k === k); if (i >= 0) hist.splice(i, 1); hist.unshift({ k, t, n, d }); hist.length = Math.min(hist.length, 30);
+      $('hist').innerHTML = hist.map(x => `<div><b>${esc(x.k)}</b><span>${x.n ? chip(x.n) + ' ' + esc(x.d) : esc(x.t)}</span></div>`).join(''); };
     const show = (k, h, src) => {
       if (k === last) {   // khung lớn chỉ hiện mã vừa quét gần nhất
         const R = $('res'); R.style.display = '';
-        if (h) { R.className = ''; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div class="who">${esc(h.canbo)}</div><div>Ngày kiểm <b>${esc(h.ngay)}</b>${isMsm(k) && h.sdk ? ' · SĐK ' + esc(h.sdk) : ''}${h.cty ? ' · ' + esc(h.cty) : ''}${h.phyto ? ' · ' + esc(h.phyto) : ''}${h.ctd ? ' · Đã cấp CN ' + esc(h.ctd) : ''}</div>`; }
+        if (h) { R.className = ''; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div class="who" style="background:${col(h.canbo)}">${esc(h.canbo)}</div><div class="day">Ngày kiểm <b>${esc(h.ngay)}</b>${isMsm(k) && h.sdk ? ' · SĐK ' + esc(h.sdk) : ''}${h.cty ? ' · ' + esc(h.cty) : ''}${h.phyto ? ' · ' + esc(h.phyto) : ''}${h.ctd ? ' · Đã cấp CN ' + esc(h.ctd) : ''}</div>`; }
         else if (src === 'wait') { R.className = 'wait'; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div>${isMsm(k) ? 'Đang tìm hồ sơ của mẫu này…' : 'Không có trong bảng 6 tháng – đang tìm trên toàn bộ dữ liệu…'}</div>`; }
         else { R.className = 'no'; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div><b>Không tìm thấy</b> hồ sơ này</div>`; }
       }
-      setHist(k, h ? h.canbo + ' · ' + h.ngay : (src === 'wait' ? '…' : 'Không tìm thấy'));   // danh sách luôn cập nhật, kể cả mã quét trước đó
+      setHist(k, h ? '' : (src === 'wait' ? '…' : 'Không tìm thấy'), h ? h.canbo : '', h ? h.ngay : '');   // danh sách luôn cập nhật, kể cả mã quét trước đó
     };
     const onCode = raw => {
       const k = norm(raw); if (!k) return; const now = Date.now(); if (k === last && now - lastT < 3000) return; last = k; lastT = now;
