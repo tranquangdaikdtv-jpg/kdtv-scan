@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quét mã QR – Phòng KDTV nhập khẩu</title>
+<style>
+  :root { --g: #22663b; --lime: #9ed36a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b1f14; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: calc(env(safe-area-inset-top) + 12px) 16px 10px; background: linear-gradient(90deg, #133d24, #22663b); display: flex; align-items: center; justify-content: space-between; }
+  header b { font-size: 1.05rem; }
+  header button { background: rgba(255,255,255,.15); border: 0; color: #fff; font-size: 1rem; padding: 8px 14px; border-radius: 999px; }
+  .view { position: relative; width: 100%; height: calc(100% - 150px); overflow: hidden; }
+  video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .frame { position: absolute; left: 50%; top: 50%; width: min(72vw, 72vh); height: min(72vw, 72vh); transform: translate(-50%, -50%);
+           border: 3px solid var(--lime); border-radius: 18px; box-shadow: 0 0 0 9999px rgba(0,0,0,.45); }
+  .frame span { position: absolute; left: 6%; right: 6%; height: 2px; background: var(--lime); animation: line 1.6s ease-in-out infinite; }
+  @keyframes line { 0%,100% { top: 10%; } 50% { top: 90%; } }
+  .msg { padding: 14px 16px calc(env(safe-area-inset-bottom) + 14px); text-align: center; font-size: 1rem; line-height: 1.45; }
+  .ok { background: #d8f5dd; color: #133d24; border-radius: 14px; padding: 14px; font-weight: 600; }
+  .code { font-size: 1.3rem; letter-spacing: .5px; word-break: break-all; }
+  .btn { display: inline-block; margin-top: 10px; background: var(--g); color: #fff; border: 0; padding: 12px 22px; border-radius: 999px; font-size: 1rem; }
+</style>
+</head>
+<body>
+<header><b id="title">Quét mã QR</b><button onclick="done(false)">Đóng</button></header>
+<div class="view"><video id="v" playsinline muted autoplay></video><div class="frame"><span></span></div></div>
+<div class="msg" id="msg">Đang mở camera…</div>
+
+<script>
+  // Trang quét độc lập (đặt ngoài Apps Script để iPhone cho dùng camera trực tiếp).
+  // App mở trang này kèm ?id=...&label=...&api=... ; quét được mã sẽ gửi về app rồi tự đóng.
+  const P = new URLSearchParams(location.search);
+  const ID = (P.get('id') || '').toLowerCase(), API = P.get('api') || '', LABEL = P.get('label') || 'mã QR';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  $('title').textContent = 'Quét: ' + LABEL;
+  let stream = null, detector = null, timer = null, finished = false;
+
+  function loadJsQR() {
+    const urls = ['https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js', 'https://unpkg.com/jsqr@1.4.0/dist/jsQR.js'];
+    return urls.reduce((p, u) => p.then(ok => ok || new Promise(r => { const s = document.createElement('script'); s.src = u; s.onload = () => r(!!window.jsQR); s.onerror = () => r(false); document.head.appendChild(s); })), Promise.resolve(!!window.jsQR));
+  }
+
+  async function start() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    } catch (e) {
+      $('msg').innerHTML = '<b>Không mở được camera.</b><br>Vào Cài đặt → Safari → Camera → Cho phép, rồi tải lại trang.<br><small>(' + esc(e.name + ': ' + e.message) + ')</small>';
+      return;
+    }
+    const v = $('v'); v.srcObject = stream; try { await v.play(); } catch (e) {}
+    if ('BarcodeDetector' in window) {
+      try { const fm = await BarcodeDetector.getSupportedFormats(); if (fm.includes('qr_code')) detector = new BarcodeDetector({ formats: fm }); } catch (e) {}
+    }
+    if (!detector && !(await loadJsQR())) { $('msg').textContent = 'Không tải được bộ nhận diện QR. Kiểm tra mạng.'; return; }
+    $('msg').textContent = 'Đưa mã QR vào khung – tự nhận diện';
+    loop();
+  }
+
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+  let flip = false;
+  async function detect() {
+    const v = $('v'); if (!v.videoWidth) return null;
+    if (detector) { const r = await detector.detect(v); return r.length ? r[0].rawValue : null; }
+    const s = Math.min(v.videoWidth, v.videoHeight) * (flip ? 0.7 : 1), size = Math.min(flip ? 720 : 520, Math.round(s));
+    flip = !flip; cv.width = cv.height = size;
+    cx.drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, size, size);
+    const r = window.jsQR(cx.getImageData(0, 0, size, size).data, size, size, { inversionAttempts: 'dontInvert' });
+    return r ? r.data : null;
+  }
+  function loop() {
+    timer = setTimeout(async () => {
+      if (finished) return;
+      let t = null; try { t = await detect(); } catch (e) {}
+      if (t && String(t).trim()) found(String(t).trim()); else loop();
+    }, 100);
+  }
+
+  function buzz() {
+    try { if (navigator.vibrate && navigator.vibrate([120, 60, 120])) return; } catch (e) {}
+    try { const l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.setAttribute('switch', '');
+      l.style.cssText = 'position:fixed;left:-9999px'; l.appendChild(c); document.body.appendChild(l); l.click(); setTimeout(() => l.remove(), 500); } catch (e) {}
+  }
+  function stop() { clearTimeout(timer); if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }
+
+  async function found(code) {
+    if (finished) return; finished = true;
+    stop(); buzz();
+    $('msg').innerHTML = '<div class="ok">Đã quét được<br><span class="code">' + esc(code) + '</span><br><small>Đang gửi về app…</small></div>';
+    // 1) Gửi thẳng về tab app (nếu còn liên kết)
+    try { if (window.opener && ID) window.opener.postMessage({ type: 'qr-scan', id: ID, code }, '*'); } catch (e) {}
+    // 2) Gửi qua máy chủ Apps Script (dự phòng, app tự lấy về)
+    if (API && ID) { try { await fetch(API, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id: ID, code }) }); } catch (e) {} }
+    if (!ID) { $('msg').innerHTML = '<div class="ok">Mã: <span class="code">' + esc(code) + '</span></div><button class="btn" onclick="location.reload()">Quét mã khác</button>'; return; }
+    $('msg').innerHTML = '<div class="ok">✓ Đã gửi <span class="code">' + esc(code) + '</span> về app</div><button class="btn" onclick="done(true)">Quay lại app</button>';
+    setTimeout(() => done(true), 400);
+  }
+  function done() { stop(); try { window.close(); } catch (e) {} setTimeout(() => { if (!finished) history.back(); }, 300); }
+
+  // ===================== CHẾ ĐỘ QUÉT LIÊN TỤC (?mode=tra) =====================
+  // App mở: scan.html?mode=tra#tok=<phiên đăng nhập>&api=<link /exec>. Lưu lại trên máy -> lần sau mở thẳng (thêm vào Màn hình chính).
+  // Tải 1 lần bảng tra 6 tháng (SĐK -> cán bộ kiểm + ngày kiểm), quét được là hiện ngay; đồng thời ghi lượt tìm vào tab timhoso.
+  async function traStart() {
+    const H = new URLSearchParams(location.hash.slice(1)), LS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; };
+    if (H.get('tok')) { LS('tra_tok', H.get('tok')); LS('tra_api', H.get('api') || ''); history.replaceState(null, '', location.pathname + location.search); }
+    const TOK = LS('tra_tok') || '', API2 = LS('tra_api') || '';
+    document.title = 'Quét hồ sơ liên tục'; $('title').textContent = 'Quét SĐK liên tục';
+    const css = document.createElement('style'); css.textContent = `.view{height:52vh}.frame{width:86vw;height:30vw;max-height:40vh}
+      #res{margin:10px 12px;border-radius:16px;padding:12px 14px;background:#fff;color:#133d24;text-align:left}#res .sdk{font-size:1.5rem;font-weight:700}
+      #res .who{font-size:1.35rem;font-weight:700}#res.no{background:#fde2e1;color:#7a1712}#res.wait{background:#fff3cd;color:#664d03}
+      #hist{margin:0 12px 16px;font-size:.92rem}#hist div{display:flex;gap:8px;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.12);padding:5px 2px}`;
+    document.head.appendChild(css);
+    $('msg').insertAdjacentHTML('afterend', '<div id="res" style="display:none"></div><div id="hist"></div>');
+    if (!TOK || !API2) { $('msg').innerHTML = '<b>Chưa có phiên đăng nhập.</b><br>Mở app KDTV → trang Tìm hồ sơ → bấm "Quét liên tục bằng camera".'; return; }
+    const get = async q => { const r = await fetch(API2 + (API2.includes('?') ? '&' : '?') + q + '&tok=' + encodeURIComponent(TOK)); return r.json(); };
+    // Bảng tra 6 tháng: dùng bản lưu trên máy ngay, tải bản mới ở nền
+    let IDX = null; try { IDX = JSON.parse(LS('tra_idx') || 'null'); } catch (e) {}
+    const loadIdx = async () => { try { const x = await get('act=tidx'); if (x && x.m) { IDX = x; LS('tra_idx', JSON.stringify(x)); } else if (x && x.error) $('msg').innerHTML = '<b>' + esc(x.error) + '</b>'; } catch (e) {} };
+    if (!IDX) { $('msg').textContent = 'Đang tải bảng tra hồ sơ 6 tháng…'; await loadIdx(); } else loadIdx();
+    // Camera
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }); }
+    catch (e) { $('msg').innerHTML = '<b>Không mở được camera.</b><br>Cài đặt → Safari → Camera → Cho phép, rồi tải lại trang.'; return; }
+    const v = $('v'); v.srcObject = stream; try { await v.play(); } catch (e) {}
+    try { const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {}; if (cap.zoom) await tr.applyConstraints({ advanced: [{ zoom: Math.min(cap.zoom.max, 2) }] }); } catch (e) {}
+    // Bộ đọc mã vạch: BarcodeDetector có sẵn, không có (iPhone) thì nạp bản zxing-cpp (WebAssembly)
+    if (!('BarcodeDetector' in window)) await ['https://cdn.jsdelivr.net/npm/barcode-detector@2/dist/iife/polyfill.min.js', 'https://unpkg.com/barcode-detector@2/dist/iife/polyfill.min.js']
+      .reduce((p, u) => p.then(ok => ok || new Promise(r => { const sc = document.createElement('script'); sc.src = u; sc.onload = () => r('BarcodeDetector' in window); sc.onerror = () => r(false); document.head.appendChild(sc); })), Promise.resolve(false));
+    if (!('BarcodeDetector' in window)) { $('msg').textContent = 'Không tải được bộ đọc mã vạch – kiểm tra mạng.'; return; }
+    const det = new BarcodeDetector({ formats: ['code_128', 'code_39', 'code_93', 'ean_13', 'ean_8', 'itf', 'codabar', 'upc_a', 'qr_code'] });
+    $('msg').textContent = 'Đưa mã vạch số đăng ký vào khung – tự nhận diện liên tục';
+    const norm = t => { const d = String(t || '').trim().replace(/\s+/g, ''); return /^\d+$/.test(d) ? d.replace(/^0+(?=\d)/, '') : d.toUpperCase(); };
+    const beep = () => { try { const A = window._ac || (window._ac = new (window.AudioContext || window.webkitAudioContext)()), o = A.createOscillator(), g = A.createGain();
+      o.frequency.value = 1500; g.gain.value = .15; o.connect(g); g.connect(A.destination); o.start(); o.stop(A.currentTime + .09); } catch (e) {} buzz(); };
+    document.addEventListener('touchstart', () => { try { (window._ac || (window._ac = new (window.AudioContext || window.webkitAudioContext)())).resume(); } catch (e) {} }, { once: true });
+    const hist = []; let last = '', lastT = 0;
+    const show = (k, h, src) => {
+      const R = $('res'); R.style.display = '';
+      if (h) { R.className = ''; R.innerHTML = `<div class="sdk">SĐK ${esc(k)}</div><div class="who">${esc(h.canbo)}</div><div>Ngày kiểm <b>${esc(h.ngay)}</b>${h.cty ? ' · ' + esc(h.cty) : ''}${h.phyto ? ' · ' + esc(h.phyto) : ''}${h.ctd ? ' · Đã cấp CN ' + esc(h.ctd) : ''}</div>`; }
+      else if (src === 'wait') { R.className = 'wait'; R.innerHTML = `<div class="sdk">SĐK ${esc(k)}</div><div>Không có trong bảng 6 tháng – đang tìm trên toàn bộ dữ liệu…</div>`; }
+      else { R.className = 'no'; R.innerHTML = `<div class="sdk">SĐK ${esc(k)}</div><div><b>Không tìm thấy</b> hồ sơ này</div>`; }
+      const i = hist.findIndex(x => x.k === k); if (i >= 0) hist.splice(i, 1);
+      hist.unshift({ k, t: h ? h.canbo + ' · ' + h.ngay : (src === 'wait' ? '…' : 'Không tìm thấy') }); hist.length = Math.min(hist.length, 30);
+      $('hist').innerHTML = hist.map(x => `<div><b>${esc(x.k)}</b><span>${esc(x.t)}</span></div>`).join('');
+    };
+    const onCode = raw => {
+      const k = norm(raw); if (!k) return; const now = Date.now(); if (k === last && now - lastT < 3000) return; last = k; lastT = now;
+      beep();
+      const h = IDX && IDX.m && IDX.m[k], q = h ? { canbo: IDX.who[h[0]], ngay: h[1], phyto: h[2] || '', ctd: h[4] || '' } : null;
+      show(k, q, q ? 'idx' : 'wait');
+      get('act=find&v=' + encodeURIComponent(k)).then(r => {   // ghi lượt tìm vào timhoso + kết quả đầy đủ (kể cả hồ sơ cũ hơn 6 tháng)
+        if (last !== k) return; const f = r && r.results && r.results[0];
+        if (f) show(k, f, 'srv'); else if (!q) show(k, null, 'no');
+      }).catch(() => { if (!q && last === k) show(k, null, 'no'); });
+    };
+    let busyD = false;
+    const tick = async () => { if (!busyD && v.videoWidth) { busyD = true; try { const r = await det.detect(v); if (r && r.length) onCode(r[0].rawValue); } catch (e) {} busyD = false; } requestAnimationFrame(tick); };
+    tick();
+  }
+  if (P.get('mode') === 'tra') traStart(); else start();
+</script>
+</body>
+</html>
