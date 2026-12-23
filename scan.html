@@ -125,7 +125,7 @@
     const v = $('v'); v.srcObject = stream; try { await v.play(); } catch (e) {}
     try { const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {}; if (cap.zoom) await tr.applyConstraints({ advanced: [{ zoom: Math.min(cap.zoom.max, 2) }] }); } catch (e) {}
     // Bộ đọc mã vạch: BarcodeDetector có sẵn, không có (iPhone) thì nạp bản zxing-cpp (WebAssembly)
-    if (!('BarcodeDetector' in window)) await ['https://cdn.jsdelivr.net/npm/barcode-detector@2/dist/iife/polyfill.min.js', 'https://unpkg.com/barcode-detector@2/dist/iife/polyfill.min.js']
+    if (!('BarcodeDetector' in window)) await ['https://cdn.jsdelivr.net/npm/barcode-detector@2.3.1/dist/iife/side-effects.js', 'https://unpkg.com/barcode-detector@2.3.1/dist/iife/side-effects.js']
       .reduce((p, u) => p.then(ok => ok || new Promise(r => { const sc = document.createElement('script'); sc.src = u; sc.onload = () => r('BarcodeDetector' in window); sc.onerror = () => r(false); document.head.appendChild(sc); })), Promise.resolve(false));
     if (!('BarcodeDetector' in window)) { $('msg').textContent = 'Không tải được bộ đọc mã vạch – kiểm tra mạng.'; return; }
     const det = new BarcodeDetector({ formats: ['code_128', 'code_39', 'code_93', 'ean_13', 'ean_8', 'itf', 'codabar', 'upc_a', 'qr_code'] });
