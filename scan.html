@@ -107,7 +107,7 @@
     if (H.get('tok')) { LS('tra_tok', H.get('tok')); LS('tra_api', H.get('api') || ''); history.replaceState(null, '', location.pathname + location.search); }
     const TOK = LS('tra_tok') || '', API2 = LS('tra_api') || '';
     document.title = 'Quét hồ sơ liên tục'; $('title').textContent = 'Quét SĐK liên tục';
-    const css = document.createElement('style'); css.textContent = `.view{height:52vh}.frame{width:86vw;height:30vw;max-height:40vh}
+    const css = document.createElement('style'); css.textContent = `.view{height:62vh}.frame{width:94vw;height:62vw;max-height:52vh;border-width:4px}
       #res{margin:10px 12px;border-radius:16px;padding:12px 14px;background:#fff;color:#133d24;text-align:left}#res .sdk{font-size:1.5rem;font-weight:700}
       #res .who{font-size:1.35rem;font-weight:700}#res.no{background:#fde2e1;color:#7a1712}#res.wait{background:#fff3cd;color:#664d03}
       #hist{margin:0 12px 16px;font-size:.92rem}#hist div{display:flex;gap:8px;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.12);padding:5px 2px}`;
@@ -136,30 +136,34 @@
     const det = new BarcodeDetector({ formats: ['code_128', 'code_39', 'code_93', 'ean_13', 'ean_8', 'itf', 'codabar', 'upc_a', 'qr_code'] });
     try { const c0 = document.createElement('canvas'); c0.width = c0.height = 16; await det.detect(c0); }   // nạp WebAssembly trước
     catch (e) { $('msg').textContent = 'Không khởi động được bộ đọc mã vạch: ' + (e && e.message || e) + ' – kiểm tra đã tải zxing_reader.wasm lên GitHub chưa.'; return; }
-    $('msg').textContent = 'Đưa mã vạch số đăng ký vào khung – tự nhận diện liên tục';
+    $('msg').textContent = 'Đưa mã vạch SĐK hoặc tem QR mã số mẫu vào khung (đọc được cả ngoài khung) – tự nhận diện liên tục';
     const norm = t => { const d = String(t || '').trim().replace(/\s+/g, ''); return /^\d+$/.test(d) ? d.replace(/^0+(?=\d)/, '') : d.toUpperCase(); };
     const beep = () => { try { const A = window._ac || (window._ac = new (window.AudioContext || window.webkitAudioContext)()), o = A.createOscillator(), g = A.createGain();
       o.frequency.value = 1500; g.gain.value = .15; o.connect(g); g.connect(A.destination); o.start(); o.stop(A.currentTime + .09); } catch (e) {} buzz(); };
     document.addEventListener('touchstart', () => { try { (window._ac || (window._ac = new (window.AudioContext || window.webkitAudioContext)())).resume(); } catch (e) {} }, { once: true });
     const hist = []; let last = '', lastT = 0;
+    const isMsm = k => /^N\d{7}$/i.test(k);   // tem QR Mã số mẫu (VD N1006201)
+    const lbl = k => (isMsm(k) ? 'Mẫu ' : 'SĐK ') + k;
+    const setHist = (k, t) => { const i = hist.findIndex(x => x.k === k); if (i >= 0) hist.splice(i, 1); hist.unshift({ k, t }); hist.length = Math.min(hist.length, 30);
+      $('hist').innerHTML = hist.map(x => `<div><b>${esc(x.k)}</b><span>${esc(x.t)}</span></div>`).join(''); };
     const show = (k, h, src) => {
-      const R = $('res'); R.style.display = '';
-      if (h) { R.className = ''; R.innerHTML = `<div class="sdk">SĐK ${esc(k)}</div><div class="who">${esc(h.canbo)}</div><div>Ngày kiểm <b>${esc(h.ngay)}</b>${h.cty ? ' · ' + esc(h.cty) : ''}${h.phyto ? ' · ' + esc(h.phyto) : ''}${h.ctd ? ' · Đã cấp CN ' + esc(h.ctd) : ''}</div>`; }
-      else if (src === 'wait') { R.className = 'wait'; R.innerHTML = `<div class="sdk">SĐK ${esc(k)}</div><div>Không có trong bảng 6 tháng – đang tìm trên toàn bộ dữ liệu…</div>`; }
-      else { R.className = 'no'; R.innerHTML = `<div class="sdk">SĐK ${esc(k)}</div><div><b>Không tìm thấy</b> hồ sơ này</div>`; }
-      const i = hist.findIndex(x => x.k === k); if (i >= 0) hist.splice(i, 1);
-      hist.unshift({ k, t: h ? h.canbo + ' · ' + h.ngay : (src === 'wait' ? '…' : 'Không tìm thấy') }); hist.length = Math.min(hist.length, 30);
-      $('hist').innerHTML = hist.map(x => `<div><b>${esc(x.k)}</b><span>${esc(x.t)}</span></div>`).join('');
+      if (k === last) {   // khung lớn chỉ hiện mã vừa quét gần nhất
+        const R = $('res'); R.style.display = '';
+        if (h) { R.className = ''; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div class="who">${esc(h.canbo)}</div><div>Ngày kiểm <b>${esc(h.ngay)}</b>${isMsm(k) && h.sdk ? ' · SĐK ' + esc(h.sdk) : ''}${h.cty ? ' · ' + esc(h.cty) : ''}${h.phyto ? ' · ' + esc(h.phyto) : ''}${h.ctd ? ' · Đã cấp CN ' + esc(h.ctd) : ''}</div>`; }
+        else if (src === 'wait') { R.className = 'wait'; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div>${isMsm(k) ? 'Đang tìm hồ sơ của mẫu này…' : 'Không có trong bảng 6 tháng – đang tìm trên toàn bộ dữ liệu…'}</div>`; }
+        else { R.className = 'no'; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div><b>Không tìm thấy</b> hồ sơ này</div>`; }
+      }
+      setHist(k, h ? h.canbo + ' · ' + h.ngay : (src === 'wait' ? '…' : 'Không tìm thấy'));   // danh sách luôn cập nhật, kể cả mã quét trước đó
     };
     const onCode = raw => {
       const k = norm(raw); if (!k) return; const now = Date.now(); if (k === last && now - lastT < 3000) return; last = k; lastT = now;
       beep();
-      const h = IDX && IDX.m && IDX.m[k], q = h ? { canbo: IDX.who[h[0]], ngay: h[1], phyto: h[2] || '', ctd: h[4] || '' } : null;
+      const m = !isMsm(k) && IDX && IDX.m && IDX.m[k], q = m ? { canbo: IDX.who[m[0]], ngay: m[1], phyto: m[2] || '', ctd: m[4] || '' } : null;
       show(k, q, q ? 'idx' : 'wait');
-      get('act=find&v=' + encodeURIComponent(k)).then(r => {   // ghi lượt tìm vào timhoso + kết quả đầy đủ (kể cả hồ sơ cũ hơn 6 tháng)
-        if (last !== k) return; const f = r && r.results && r.results[0];
+      get('act=find&kind=' + (isMsm(k) ? 'msm' : 'sdk') + '&v=' + encodeURIComponent(k)).then(r => {   // ghi lượt tìm vào timhoso + kết quả đầy đủ
+        const f = r && r.results && r.results[0];
         if (f) show(k, f, 'srv'); else if (!q) show(k, null, 'no');
-      }).catch(() => { if (!q && last === k) show(k, null, 'no'); });
+      }).catch(() => { if (!q) show(k, null, 'no'); });
     };
     let busyD = false;
     const tick = async () => { if (!busyD && v.videoWidth) { busyD = true; try { const r = await det.detect(v); if (r && r.length) onCode(r[0].rawValue); } catch (e) {} busyD = false; } requestAnimationFrame(tick); };
