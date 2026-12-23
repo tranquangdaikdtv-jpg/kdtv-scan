@@ -125,10 +125,17 @@
     const v = $('v'); v.srcObject = stream; try { await v.play(); } catch (e) {}
     try { const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {}; if (cap.zoom) await tr.applyConstraints({ advanced: [{ zoom: Math.min(cap.zoom.max, 2) }] }); } catch (e) {}
     // Bộ đọc mã vạch: BarcodeDetector có sẵn, không có (iPhone) thì nạp bản zxing-cpp (WebAssembly)
-    if (!('BarcodeDetector' in window)) await ['https://cdn.jsdelivr.net/npm/barcode-detector@2.3.1/dist/iife/side-effects.js', 'https://unpkg.com/barcode-detector@2.3.1/dist/iife/side-effects.js']
-      .reduce((p, u) => p.then(ok => ok || new Promise(r => { const sc = document.createElement('script'); sc.src = u; sc.onload = () => r('BarcodeDetector' in window); sc.onerror = () => r(false); document.head.appendChild(sc); })), Promise.resolve(false));
-    if (!('BarcodeDetector' in window)) { $('msg').textContent = 'Không tải được bộ đọc mã vạch – kiểm tra mạng.'; return; }
+    // Ưu tiên file đặt CÙNG CHỖ với trang này (bd.js + zxing_reader.wasm trên GitHub) – không phụ thuộc CDN bị chặn
+    let localBD = false;
+    const addJs = u => new Promise(r => { const sc = document.createElement('script'); sc.src = u; sc.onload = () => r('BarcodeDetector' in window); sc.onerror = () => r(false); document.head.appendChild(sc); });
+    if (!('BarcodeDetector' in window)) { $('msg').textContent = 'Đang tải bộ đọc mã vạch…'; localBD = await addJs('bd.js?v=231'); }
+    if (!('BarcodeDetector' in window)) for (const u of ['https://cdn.jsdelivr.net/npm/barcode-detector@2.3.1/dist/iife/side-effects.js', 'https://unpkg.com/barcode-detector@2.3.1/dist/iife/side-effects.js']) if (await addJs(u)) break;
+    if (!('BarcodeDetector' in window)) { $('msg').textContent = 'Không tải được bộ đọc mã vạch (bd.js) – kiểm tra đã tải bd.js lên GitHub chưa, hoặc mạng.'; return; }
+    try { if (localBD && window.BarcodeDetectionAPI && BarcodeDetectionAPI.setZXingModuleOverrides)
+      BarcodeDetectionAPI.setZXingModuleOverrides({ locateFile: (f, pre) => /\.wasm$/.test(f) ? new URL('zxing_reader.wasm', location.href).href : pre + f }); } catch (e) {}
     const det = new BarcodeDetector({ formats: ['code_128', 'code_39', 'code_93', 'ean_13', 'ean_8', 'itf', 'codabar', 'upc_a', 'qr_code'] });
+    try { const c0 = document.createElement('canvas'); c0.width = c0.height = 16; await det.detect(c0); }   // nạp WebAssembly trước
+    catch (e) { $('msg').textContent = 'Không khởi động được bộ đọc mã vạch: ' + (e && e.message || e) + ' – kiểm tra đã tải zxing_reader.wasm lên GitHub chưa.'; return; }
     $('msg').textContent = 'Đưa mã vạch số đăng ký vào khung – tự nhận diện liên tục';
     const norm = t => { const d = String(t || '').trim().replace(/\s+/g, ''); return /^\d+$/.test(d) ? d.replace(/^0+(?=\d)/, '') : d.toUpperCase(); };
     const beep = () => { try { const A = window._ac || (window._ac = new (window.AudioContext || window.webkitAudioContext)()), o = A.createOscillator(), g = A.createGain();
