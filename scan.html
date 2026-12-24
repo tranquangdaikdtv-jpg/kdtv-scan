@@ -35,9 +35,12 @@
   const ID = (P.get('id') || '').toLowerCase(), API = P.get('api') || '', LABEL = P.get('label') || 'mã QR';
   const $ = id => document.getElementById(id);
   // Gửi ảnh container qua Google Form (Số đăng ký điền sẵn 6 số)
+  // Email người gửi: app truyền sang (#em=…), lưu trên máy -> Form tự điền ô Email
+  const EM = () => { try { const h = new URLSearchParams(location.hash.slice(1)).get('em'); if (h) localStorage.setItem('tra_em', h); return h || localStorage.getItem('tra_em') || ''; } catch (e) { return ''; } };
+  EM();
   const FORM_IMG = 'https://docs.google.com/forms/d/e/1FAIpQLScOEYorlwxLPJOwVkRyoTm9M97AmmnK0M7D1ndcp8zaxID7_w/viewform?usp=pp_url&entry.717725022=';
   // n = số ảnh đã gửi cho SĐK: có rồi -> hiện "✓ Đã có n ảnh", chưa có -> hiện nút gửi ảnh
-  const imgBtn = (k, n) => n > 0 ? '<div style="margin-top:8px;font-weight:700">✓ Đã có ' + n + ' ảnh</div>' : /^\d+$/.test(k) ? '<a class="btn" style="margin-top:8px;padding:8px 16px;font-size:.95rem;text-decoration:none" target="_blank" rel="noopener" href="' + FORM_IMG + encodeURIComponent(k.padStart(6, '0')) + '">📷 Gửi ảnh cho SĐK này</a>' : '';
+  const imgBtn = (k, n) => n > 0 ? '<div style="margin-top:8px;font-weight:700">✓ Đã có ' + n + ' ảnh</div>' : /^\d+$/.test(k) ? '<a class="btn" style="margin-top:8px;padding:8px 16px;font-size:.95rem;text-decoration:none" target="_blank" rel="noopener" href="' + FORM_IMG + encodeURIComponent(k.padStart(6, '0')) + (EM() ? '&emailAddress=' + encodeURIComponent(EM()) : '') + '">📷 Gửi ảnh cho SĐK này</a>' : '';
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   $('title').textContent = 'Quét: ' + LABEL;
   let stream = null, detector = null, timer = null, finished = false;
