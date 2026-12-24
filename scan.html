@@ -85,8 +85,9 @@
     }, 100);
   }
 
+  // Báo đã nhận mã: rung (Android) + rung nhẹ kiểu công tắc (iPhone iOS 18+) + tiếng bíp
   function buzz() {
-    try { if (navigator.vibrate && navigator.vibrate([120, 60, 120])) return; } catch (e) {}
+    try { if (navigator.vibrate && navigator.vibrate([150, 60, 150])) return; } catch (e) {}
     try { const l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.setAttribute('switch', '');
       l.style.cssText = 'position:fixed;left:-9999px'; l.appendChild(c); document.body.appendChild(l); l.click(); setTimeout(() => l.remove(), 500); } catch (e) {}
   }
