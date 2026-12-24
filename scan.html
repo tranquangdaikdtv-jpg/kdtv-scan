@@ -34,6 +34,9 @@
   const P = new URLSearchParams(location.search);
   const ID = (P.get('id') || '').toLowerCase(), API = P.get('api') || '', LABEL = P.get('label') || 'mã QR';
   const $ = id => document.getElementById(id);
+  // Gửi ảnh container qua Google Form (Số đăng ký điền sẵn 6 số)
+  const FORM_IMG = 'https://docs.google.com/forms/d/e/1FAIpQLScOEYorlwxLPJOwVkRyoTm9M97AmmnK0M7D1ndcp8zaxID7_w/viewform?usp=pp_url&entry.717725022=';
+  const imgBtn = k => /^\d+$/.test(k) ? '<a class="btn" style="margin-top:8px;padding:8px 16px;font-size:.95rem;text-decoration:none" target="_blank" rel="noopener" href="' + FORM_IMG + encodeURIComponent(k.padStart(6, '0')) + '">📷 Gửi ảnh cho SĐK này</a>' : '';
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   $('title').textContent = 'Quét: ' + LABEL;
   let stream = null, detector = null, timer = null, finished = false;
@@ -153,9 +156,9 @@
     const show = (k, h, src) => {
       if (k === last) {   // khung lớn chỉ hiện mã vừa quét gần nhất
         const R = $('res'); R.style.display = '';
-        if (h) { R.className = ''; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div class="who" style="background:${col(h.canbo)}">${esc(h.canbo)}</div><div class="day">Ngày kiểm <b>${esc(h.ngay)}</b>${isMsm(k) && h.sdk ? ' · SĐK ' + esc(h.sdk) : ''}${h.cty ? ' · ' + esc(h.cty) : ''}${h.phyto ? ' · ' + esc(h.phyto) : ''}${h.ctd ? ' · Đã cấp CN ' + esc(h.ctd) : ''}</div>`; }
+        if (h) { R.className = ''; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div class="who" style="background:${col(h.canbo)}">${esc(h.canbo)}</div><div class="day">Ngày kiểm <b>${esc(h.ngay)}</b>${isMsm(k) && h.sdk ? ' · SĐK ' + esc(h.sdk) : ''}${h.cty ? ' · ' + esc(h.cty) : ''}${h.phyto ? ' · ' + esc(h.phyto) : ''}${h.ctd ? ' · Đã cấp CN ' + esc(h.ctd) : ''}</div>${imgBtn(isMsm(k) ? String(h.sdk || '') : k)}`; }
         else if (src === 'wait') { R.className = 'wait'; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div>${isMsm(k) ? 'Đang tìm hồ sơ của mẫu này…' : 'Không có trong bảng 6 tháng – đang tìm trên toàn bộ dữ liệu…'}</div>`; }
-        else { R.className = 'no'; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div><b>Không tìm thấy</b> hồ sơ này</div>`; }
+        else { R.className = 'no'; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div><b>Không tìm thấy</b> hồ sơ này</div>${imgBtn(isMsm(k) ? '' : k)}`; }
       }
       setHist(k, h ? '' : (src === 'wait' ? '…' : 'Không tìm thấy'), h ? h.canbo : '', h ? h.ngay : '');   // danh sách luôn cập nhật, kể cả mã quét trước đó
     };
@@ -200,9 +203,13 @@
       o.frequency.value = 1500; g.gain.value = .15; o.connect(g); g.connect(A.destination); o.start(); o.stop(A.currentTime + .09); } catch (e) {} buzz(); };
     document.addEventListener('touchstart', () => { try { (window._ac || (window._ac = new (window.AudioContext || window.webkitAudioContext)())).resume(); } catch (e) {} }, { once: true });
     const sent = [], seen = {}, ack = {};
+    $('msg').insertAdjacentHTML('afterend', '<div id="big" style="display:none;margin:8px 12px;border-radius:14px;padding:12px 14px;font-weight:700;font-size:1.1rem"></div>');
+    const showBig = k => { const a = ack[k], B = $('big'); if (!a || k !== sent[0]) return; B.style.display = '';
+      B.style.background = a.ok ? '#d8f5dd' : '#fde2e1'; B.style.color = a.ok ? '#133d24' : '#7a1712';
+      B.innerHTML = '<div style="font-size:1.35rem">' + esc(k) + '</div><div>' + esc(a.text || (a.ok ? '✓' : '✗')) + '</div>' + (P.get('kind') === 'barcode' ? imgBtn(String(k).replace(/^0+(?=\d)/, '')) : ''); };
     const draw = () => { $('hist').innerHTML = `<div><span>Đã gửi về app (${sent.length})</span><span>quay lại app để xem</span></div>` +
       sent.map(x => `<div><b>${esc(x)}</b><span style="color:${ack[x] ? (ack[x].ok ? '#9ed36a' : '#ff8a80') : '#fff'}">${ack[x] ? esc(ack[x].text || (ack[x].ok ? '✓' : '✗')) : '✓'}</span></div>`).join(''); };
-    window.addEventListener('message', e => { const d = e.data; if (d && d.type === 'qr-ack' && sent[0]) { ack[sent[0]] = { ok: !!d.ok, text: String(d.text || '') }; draw(); } });   // app báo kết quả (đối chiếu)
+    window.addEventListener('message', e => { const d = e.data; const k = d && d.type === 'qr-ack' && (d.code ? String(d.code).trim() : sent[0]); if (k) { ack[k] = { ok: !!d.ok, text: String(d.text || '') }; draw(); showBig(k); } });   // app báo kết quả (đối chiếu)
     const send = async code => {
       try { if (window.opener) window.opener.postMessage({ type: 'qr-scan', id: ID, code }, '*'); } catch (e) {}
       try { await fetch(API, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id: ID, code }) }); } catch (e) {}
