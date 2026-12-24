@@ -36,7 +36,8 @@
   const $ = id => document.getElementById(id);
   // Gửi ảnh container qua Google Form (Số đăng ký điền sẵn 6 số)
   const FORM_IMG = 'https://docs.google.com/forms/d/e/1FAIpQLScOEYorlwxLPJOwVkRyoTm9M97AmmnK0M7D1ndcp8zaxID7_w/viewform?usp=pp_url&entry.717725022=';
-  const imgBtn = k => /^\d+$/.test(k) ? '<a class="btn" style="margin-top:8px;padding:8px 16px;font-size:.95rem;text-decoration:none" target="_blank" rel="noopener" href="' + FORM_IMG + encodeURIComponent(k.padStart(6, '0')) + '">📷 Gửi ảnh cho SĐK này</a>' : '';
+  // n = số ảnh đã gửi cho SĐK: có rồi -> hiện "✓ Đã có n ảnh", chưa có -> hiện nút gửi ảnh
+  const imgBtn = (k, n) => n > 0 ? '<div style="margin-top:8px;font-weight:700">✓ Đã có ' + n + ' ảnh</div>' : /^\d+$/.test(k) ? '<a class="btn" style="margin-top:8px;padding:8px 16px;font-size:.95rem;text-decoration:none" target="_blank" rel="noopener" href="' + FORM_IMG + encodeURIComponent(k.padStart(6, '0')) + '">📷 Gửi ảnh cho SĐK này</a>' : '';
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   $('title').textContent = 'Quét: ' + LABEL;
   let stream = null, detector = null, timer = null, finished = false;
@@ -147,6 +148,7 @@
     const hist = []; let last = '', lastT = 0;
     const isMsm = k => /^N\d{7}$/i.test(k);   // tem QR Mã số mẫu (VD N1006201)
     const lbl = k => (isMsm(k) ? 'Mẫu ' : 'SĐK ') + k;
+    const nImg = k => { const x = String(k || '').trim().replace(/^0+(?=\d)/, ''); return (IDX && IDX.img && IDX.img[x]) || 0; };
     // Mỗi cán bộ 1 màu cố định (tính từ tên) – nhìn là phân biệt người kiểm
     const PAL = ['#1565c0', '#2e7d32', '#6a1b9a', '#c62828', '#00838f', '#ad1457', '#5d4037', '#827717', '#283593', '#00695c', '#4527a0', '#e65100', '#0277bd', '#558b2f', '#8e24aa', '#b71c1c'];
     const col = n => { let h = 0; for (const c of String(n || '').toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PAL[h % PAL.length]; };
@@ -156,9 +158,9 @@
     const show = (k, h, src) => {
       if (k === last) {   // khung lớn chỉ hiện mã vừa quét gần nhất
         const R = $('res'); R.style.display = '';
-        if (h) { R.className = ''; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div class="who" style="background:${col(h.canbo)}">${esc(h.canbo)}</div><div class="day">Ngày kiểm <b>${esc(h.ngay)}</b>${isMsm(k) && h.sdk ? ' · SĐK ' + esc(h.sdk) : ''}${h.cty ? ' · ' + esc(h.cty) : ''}${h.phyto ? ' · ' + esc(h.phyto) : ''}${h.ctd ? ' · Đã cấp CN ' + esc(h.ctd) : ''}</div>${imgBtn(isMsm(k) ? String(h.sdk || '') : k)}`; }
+        if (h) { R.className = ''; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div class="who" style="background:${col(h.canbo)}">${esc(h.canbo)}</div><div class="day">Ngày kiểm <b>${esc(h.ngay)}</b>${isMsm(k) && h.sdk ? ' · SĐK ' + esc(h.sdk) : ''}${h.cty ? ' · ' + esc(h.cty) : ''}${h.phyto ? ' · ' + esc(h.phyto) : ''}${h.ctd ? ' · Đã cấp CN ' + esc(h.ctd) : ''}</div>${imgBtn(isMsm(k) ? String(h.sdk || '') : k, nImg(isMsm(k) ? h.sdk : k))}`; }
         else if (src === 'wait') { R.className = 'wait'; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div>${isMsm(k) ? 'Đang tìm hồ sơ của mẫu này…' : 'Không có trong bảng 6 tháng – đang tìm trên toàn bộ dữ liệu…'}</div>`; }
-        else { R.className = 'no'; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div><b>Không tìm thấy</b> hồ sơ này</div>${imgBtn(isMsm(k) ? '' : k)}`; }
+        else { R.className = 'no'; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div><b>Không tìm thấy</b> hồ sơ này</div>${imgBtn(isMsm(k) ? '' : k, nImg(k))}`; }
       }
       setHist(k, h ? '' : (src === 'wait' ? '…' : 'Không tìm thấy'), h ? h.canbo : '', h ? h.ngay : '');   // danh sách luôn cập nhật, kể cả mã quét trước đó
     };
@@ -203,13 +205,22 @@
       o.frequency.value = 1500; g.gain.value = .15; o.connect(g); g.connect(A.destination); o.start(); o.stop(A.currentTime + .09); } catch (e) {} buzz(); };
     document.addEventListener('touchstart', () => { try { (window._ac || (window._ac = new (window.AudioContext || window.webkitAudioContext)())).resume(); } catch (e) {} }, { once: true });
     const sent = [], seen = {}, ack = {};
+    // look=ds (Danh sách): tải 1 lần bảng SĐK đã có trong danh sách (lưu trên máy, tự làm mới mỗi 15 phút) -> quét là hiện ngay, không chờ app
+    const LOOK = P.get('look') === 'ds', LS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; };
+    const H2 = new URLSearchParams(location.hash.slice(1)); if (H2.get('tok')) { LS('tra_tok', H2.get('tok')); history.replaceState(null, '', location.pathname + location.search); }
+    let DS = null; try { DS = JSON.parse(LS('ds_idx') || 'null'); } catch (e) {}
+    const dsLoad = async () => { const tok = LS('tra_tok'); if (!tok) return;
+      try { const r = await fetch(API + (API.includes('?') ? '&' : '?') + 'act=dsidx&tok=' + encodeURIComponent(tok)); const x = await r.json(); if (x && x.m) { DS = x; LS('ds_idx', JSON.stringify(x)); } } catch (e) {} };
+    if (LOOK) { if (!DS || Date.now() - (DS.at || 0) > 15 * 60000) { if (!DS) $('msg').textContent = 'Đang tải danh sách…'; await dsLoad(); } setInterval(dsLoad, 15 * 60000); }
+    const dsLook = code => { const k = String(code).trim().replace(/^0+(?=\d)/, ''), h = DS && DS.m && DS.m[k];
+      return h ? { ok: true, text: 'Có trong danh sách · gửi ' + h[1] + ' · ' + (DS.who[h[0]] || '') } : { ok: false, text: 'Chưa có trong danh sách' }; };
     $('msg').insertAdjacentHTML('afterend', '<div id="big" style="display:none;margin:8px 12px;border-radius:14px;padding:12px 14px;font-weight:700;font-size:1.1rem"></div>');
     const showBig = k => { const a = ack[k], B = $('big'); if (!a || k !== sent[0]) return; B.style.display = '';
       B.style.background = a.ok ? '#d8f5dd' : '#fde2e1'; B.style.color = a.ok ? '#133d24' : '#7a1712';
-      B.innerHTML = '<div style="font-size:1.35rem">' + esc(k) + '</div><div>' + esc(a.text || (a.ok ? '✓' : '✗')) + '</div>' + (P.get('kind') === 'barcode' ? imgBtn(String(k).replace(/^0+(?=\d)/, '')) : ''); };
+      B.innerHTML = '<div style="font-size:1.35rem">' + esc(k) + '</div><div>' + esc(a.text || (a.ok ? '✓' : '✗')) + '</div>' + (P.get('kind') === 'barcode' ? imgBtn(String(k).replace(/^0+(?=\d)/, ''), (DS && DS.img && DS.img[String(k).trim().replace(/^0+(?=\d)/, '')]) || 0) : ''); };
     const draw = () => { $('hist').innerHTML = `<div><span>Đã gửi về app (${sent.length})</span><span>quay lại app để xem</span></div>` +
       sent.map(x => `<div><b>${esc(x)}</b><span style="color:${ack[x] ? (ack[x].ok ? '#9ed36a' : '#ff8a80') : '#fff'}">${ack[x] ? esc(ack[x].text || (ack[x].ok ? '✓' : '✗')) : '✓'}</span></div>`).join(''); };
-    window.addEventListener('message', e => { const d = e.data; const k = d && d.type === 'qr-ack' && (d.code ? String(d.code).trim() : sent[0]); if (k) { ack[k] = { ok: !!d.ok, text: String(d.text || '') }; draw(); showBig(k); } });   // app báo kết quả (đối chiếu)
+    window.addEventListener('message', e => { const d = e.data; const k = d && d.type === 'qr-ack' && (d.code ? String(d.code).trim() : sent[0]); if (k && !(LOOK && DS)) { ack[k] = { ok: !!d.ok, text: String(d.text || '') }; draw(); showBig(k); } });   // app báo kết quả (đối chiếu)
     const send = async code => {
       try { if (window.opener) window.opener.postMessage({ type: 'qr-scan', id: ID, code }, '*'); } catch (e) {}
       try { await fetch(API, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id: ID, code }) }); } catch (e) {}
@@ -218,10 +229,11 @@
       const code = String(raw || '').trim(); if (!code) return; const now = Date.now();
       if (seen[code] && now - seen[code] < 4000) return; seen[code] = now;   // cùng 1 mã trong 4 giây -> bỏ qua
       beep(); send(code);
+      if (LOOK && DS) ack[code] = dsLook(code);   // tra ngay trên máy
       if (ONCE) { finished = true; stop(); $('msg').innerHTML = '<div class="ok">✓ Đã gửi <span class="code">' + esc(code) + '</span> về app</div><button class="btn" onclick="done(true)">Quay lại app</button>';
         setTimeout(() => done(true), 700); return; }
       const i = sent.indexOf(code); if (i >= 0) sent.splice(i, 1); sent.unshift(code); sent.length = Math.min(sent.length, 40);
-      draw();
+      draw(); if (ack[code]) showBig(code);
     };
     let busyD = false;
     const tick = async () => { if (finished) return; if (!busyD && v.videoWidth) { busyD = true; try { const r = await det.detect(v); if (r && r.length) (ONCE ? r.slice(0, 1) : r).forEach(x => onCode(x.rawValue)); } catch (e) {} busyD = false; } requestAnimationFrame(tick); };
