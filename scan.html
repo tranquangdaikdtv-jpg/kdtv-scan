@@ -115,10 +115,10 @@
     if (H.get('tok')) { LS('tra_tok', H.get('tok')); LS('tra_api', H.get('api') || ''); history.replaceState(null, '', location.pathname + location.search); }
     const TOK = LS('tra_tok') || '', API2 = LS('tra_api') || '';
     document.title = 'Quét hồ sơ liên tục'; $('title').textContent = 'Quét SĐK liên tục';
-    const css = document.createElement('style'); css.textContent = `.view{height:62vh}.frame{width:94vw;height:62vw;max-height:52vh;border-width:4px}
+    const css = document.createElement('style'); css.textContent = `.view{height:calc(min(62vw,52vh) + 16px)}.frame{width:94vw;height:min(62vw,52vh);max-height:none;border-width:4px}
       #res{margin:10px 12px;border-radius:16px;padding:12px 14px;background:#fff;color:#133d24;text-align:left}#res .sdk{font-size:1.5rem;font-weight:700}
       #res .who{font-size:1.45rem;font-weight:800;display:inline-block;padding:2px 12px;border-radius:999px;color:#fff;margin:4px 0}#res .day{font-size:1.25rem}#res .day b{font-size:1.4rem}#hist .nm{font-weight:700;padding:0 8px;border-radius:999px;color:#fff}#res.no{background:#fde2e1;color:#7a1712}#res.wait{background:#fff3cd;color:#664d03}
-      #hist{margin:0 12px 16px;font-size:.92rem}#hist div{display:flex;gap:8px;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.12);padding:5px 2px}`;
+      #hist{margin:0 12px 16px;padding-bottom:110px;font-size:.92rem}.msg{padding:8px 12px;font-size:.9rem}#hist div{display:flex;gap:8px;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.12);padding:5px 2px}`;
     document.head.appendChild(css);
     $('msg').insertAdjacentHTML('afterend', '<div id="res" style="display:none"></div><div id="hist"></div>');
     if (!TOK || !API2) { $('msg').innerHTML = '<b>Chưa có phiên đăng nhập.</b><br>Mở app KDTV → trang Tìm hồ sơ → bấm "Quét liên tục bằng camera".'; return; }
@@ -141,10 +141,10 @@
     if (!('BarcodeDetector' in window)) { $('msg').textContent = 'Không tải được bộ đọc mã vạch (bd.js) – kiểm tra đã tải bd.js lên GitHub chưa, hoặc mạng.'; return; }
     try { if (localBD && window.BarcodeDetectionAPI && BarcodeDetectionAPI.setZXingModuleOverrides)
       BarcodeDetectionAPI.setZXingModuleOverrides({ locateFile: (f, pre) => /\.wasm$/.test(f) ? new URL('zxing_reader.wasm', location.href).href : pre + f }); } catch (e) {}
-    const det = new BarcodeDetector({ formats: ['code_128', 'code_39', 'code_93', 'ean_13', 'ean_8', 'itf', 'codabar', 'upc_a', 'qr_code'] });
+    const det = new BarcodeDetector({ formats: ['code_128', 'code_39', 'itf', 'qr_code'] });   // SĐK + tem QR – ít loại mã -> đọc nhanh hơn
     try { const c0 = document.createElement('canvas'); c0.width = c0.height = 16; await det.detect(c0); }   // nạp WebAssembly trước
     catch (e) { $('msg').textContent = 'Không khởi động được bộ đọc mã vạch: ' + (e && e.message || e) + ' – kiểm tra đã tải zxing_reader.wasm lên GitHub chưa.'; return; }
-    $('msg').textContent = 'Đưa mã vạch SĐK hoặc tem QR mã số mẫu vào khung (đọc được cả ngoài khung) – tự nhận diện liên tục';
+    $('msg').textContent = 'Đưa mã vạch SĐK hoặc tem QR mã số mẫu vào khung – tự nhận diện liên tục';
     const norm = t => { const d = String(t || '').trim().replace(/\s+/g, ''); return /^\d+$/.test(d) ? d.replace(/^0+(?=\d)/, '') : d.toUpperCase(); };
     const beep = () => { try { const A = window._ac || (window._ac = new (window.AudioContext || window.webkitAudioContext)()), o = A.createOscillator(), g = A.createGain();
       o.frequency.value = 1500; g.gain.value = .15; o.connect(g); g.connect(A.destination); o.start(); o.stop(A.currentTime + .09); } catch (e) {} buzz(); };
@@ -162,9 +162,9 @@
     const show = (k, h, src) => {
       if (k === last) {   // khung lớn chỉ hiện mã vừa quét gần nhất
         const R = $('res'); R.style.display = '';
-        if (h) { R.className = ''; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div class="who" style="background:${col(h.canbo)}">${esc(h.canbo)}</div><div class="day">Ngày kiểm <b>${esc(h.ngay)}</b>${isMsm(k) && h.sdk ? ' · SĐK ' + esc(h.sdk) : ''}${h.cty ? ' · ' + esc(h.cty) : ''}${h.phyto ? ' · ' + esc(h.phyto) : ''}${h.ctd ? ' · Đã cấp CN ' + esc(h.ctd) : ''}</div>${imgBtn(isMsm(k) ? String(h.sdk || '') : k, nImg(isMsm(k) ? h.sdk : k))}`; }
+        if (h) { R.className = ''; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div class="who" style="background:${col(h.canbo)}">${esc(h.canbo)}</div><div class="day">Ngày kiểm <b>${esc(h.ngay)}</b>${isMsm(k) && h.sdk ? ' · SĐK ' + esc(h.sdk) : ''}${h.cty ? ' · ' + esc(h.cty) : ''}${h.phyto ? ' · ' + esc(h.phyto) : ''}${h.ctd ? ' · Đã cấp CN ' + esc(h.ctd) : ''}</div>`; }
         else if (src === 'wait') { R.className = 'wait'; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div>${isMsm(k) ? 'Đang tìm hồ sơ của mẫu này…' : 'Không có trong bảng 6 tháng – đang tìm trên toàn bộ dữ liệu…'}</div>`; }
-        else { R.className = 'no'; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div><b>Không tìm thấy</b> hồ sơ này</div>${imgBtn(isMsm(k) ? '' : k, nImg(k))}`; }
+        else { R.className = 'no'; R.innerHTML = `<div class="sdk">${esc(lbl(k))}</div><div><b>Không tìm thấy</b> hồ sơ này</div>`; }
       }
       setHist(k, h ? '' : (src === 'wait' ? '…' : 'Không tìm thấy'), h ? h.canbo : '', h ? h.ngay : '');   // danh sách luôn cập nhật, kể cả mã quét trước đó
     };
@@ -187,8 +187,8 @@
   async function multiStart() {
     const KIND = P.get('kind') === 'barcode' ? 'barcode' : 'qr', ONCE = P.get('once') === '1';   // once: đọc 1 mã -> gửi về ô đang nhập rồi đóng
     document.title = ONCE ? 'Quét mã' : 'Quét liên tục'; $('title').textContent = (ONCE ? 'Quét: ' : 'Quét liên tục: ') + LABEL;
-    const css = document.createElement('style'); css.textContent = `.view{height:62vh}.frame{width:${KIND === 'qr' ? '72vw;height:72vw' : '94vw;height:62vw'};max-height:52vh;border-width:4px}
-      #hist{margin:8px 12px 16px;font-size:1rem}#hist div{display:flex;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.12);padding:6px 2px}#hist b{font-size:1.15rem}`;
+    const css = document.createElement('style'); css.textContent = `.view{height:calc(${KIND === 'qr' ? 'min(72vw,52vh)' : 'min(62vw,52vh)'} + 16px)}.frame{width:${KIND === 'qr' ? 'min(72vw,52vh);height:min(72vw,52vh)' : '94vw;height:min(62vw,52vh)'};max-height:none;border-width:4px}.msg{padding:8px 12px;font-size:.9rem}
+      #hist{margin:8px 12px 16px;padding-bottom:110px;font-size:1rem}#hist div{display:flex;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.12);padding:6px 2px}#hist b{font-size:1.15rem}`;
     document.head.appendChild(css);
     $('msg').insertAdjacentHTML('afterend', '<div id="hist"></div>');
     if (!ID || !API) { $('msg').innerHTML = '<b>Thiếu thông tin phiên quét.</b><br>Mở lại bằng nút Quét trong app.'; return; }
@@ -202,7 +202,7 @@
     if (!('BarcodeDetector' in window)) { $('msg').textContent = 'Không tải được bộ đọc mã – kiểm tra mạng.'; return; }
     try { if (localBD && window.BarcodeDetectionAPI && BarcodeDetectionAPI.setZXingModuleOverrides)
       BarcodeDetectionAPI.setZXingModuleOverrides({ locateFile: (f, pre) => /\.wasm$/.test(f) ? new URL('zxing_reader.wasm', location.href).href : pre + f }); } catch (e) {}
-    const det = new BarcodeDetector({ formats: KIND === 'qr' ? ['qr_code', 'data_matrix'] : ['code_128', 'code_39', 'code_93', 'ean_13', 'ean_8', 'itf', 'codabar', 'upc_a'] });
+    const det = new BarcodeDetector({ formats: KIND === 'qr' ? ['qr_code'] : ['code_128', 'code_39', 'itf'] });   // ít loại mã -> đọc nhanh hơn
     try { const c0 = document.createElement('canvas'); c0.width = c0.height = 16; await det.detect(c0); } catch (e) { $('msg').textContent = 'Không khởi động được bộ đọc mã: ' + (e && e.message || e); return; }
     $('msg').textContent = ONCE ? 'Đưa ' + LABEL + ' vào khung – quét được tự điền vào app' : 'Đưa ' + LABEL + ' vào khung – quét được tự gửi về app, quét tiếp mã khác';
     const beep = () => { try { const A = window._ac || (window._ac = new (window.AudioContext || window.webkitAudioContext)()), o = A.createOscillator(), g = A.createGain();
@@ -215,13 +215,13 @@
     let DS = null; try { DS = JSON.parse(LS('ds_idx') || 'null'); } catch (e) {}
     const dsLoad = async () => { const tok = LS('tra_tok'); if (!tok) return;
       try { const r = await fetch(API + (API.includes('?') ? '&' : '?') + 'act=dsidx&tok=' + encodeURIComponent(tok)); const x = await r.json(); if (x && x.m) { DS = x; LS('ds_idx', JSON.stringify(x)); } } catch (e) {} };
-    if (LOOK) { if (!DS || Date.now() - (DS.at || 0) > 15 * 60000) { if (!DS) $('msg').textContent = 'Đang tải danh sách…'; await dsLoad(); } setInterval(dsLoad, 15 * 60000); }
+    if (LOOK) { if (!DS || Date.now() - (DS.at || 0) > 15 * 60000) dsLoad(); setInterval(dsLoad, 15 * 60000); }   // tải nền, không chặn camera
     const dsLook = code => { const k = String(code).trim().replace(/^0+(?=\d)/, ''), h = DS && DS.m && DS.m[k];
       return h ? { ok: true, text: 'Có trong danh sách · gửi ' + h[1] + ' · ' + (DS.who[h[0]] || '') } : { ok: false, text: 'Chưa có trong danh sách' }; };
     $('msg').insertAdjacentHTML('afterend', '<div id="big" style="display:none;margin:8px 12px;border-radius:14px;padding:12px 14px;font-weight:700;font-size:1.1rem"></div>');
     const showBig = k => { const a = ack[k], B = $('big'); if (!a || k !== sent[0]) return; B.style.display = '';
       B.style.background = a.ok ? '#d8f5dd' : '#fde2e1'; B.style.color = a.ok ? '#133d24' : '#7a1712';
-      B.innerHTML = '<div style="font-size:1.35rem">' + esc(k) + '</div><div>' + esc(a.text || (a.ok ? '✓' : '✗')) + '</div>' + (P.get('kind') === 'barcode' ? imgBtn(String(k).replace(/^0+(?=\d)/, ''), (DS && DS.img && DS.img[String(k).trim().replace(/^0+(?=\d)/, '')]) || 0) : ''); };
+      B.innerHTML = '<div style="font-size:1.35rem">' + esc(k) + '</div><div>' + esc(a.text || (a.ok ? '✓' : '✗')) + '</div>' + (P.get('kind') === 'barcode' ? imgBtn(String(k).replace(/^0+(?=\d)/, ''), 0) : ''); };
     const draw = () => { $('hist').innerHTML = `<div><span>Đã gửi về app (${sent.length})</span><span>quay lại app để xem</span></div>` +
       sent.map(x => `<div><b>${esc(x)}</b><span style="color:${ack[x] ? (ack[x].ok ? '#9ed36a' : '#ff8a80') : '#fff'}">${ack[x] ? esc(ack[x].text || (ack[x].ok ? '✓' : '✗')) : '✓'}</span></div>`).join(''); };
     window.addEventListener('message', e => { const d = e.data; const k = d && d.type === 'qr-ack' && (d.code ? String(d.code).trim() : sent[0]); if (k && !(LOOK && DS)) { ack[k] = { ok: !!d.ok, text: String(d.text || '') }; draw(); showBig(k); } });   // app báo kết quả (đối chiếu)
