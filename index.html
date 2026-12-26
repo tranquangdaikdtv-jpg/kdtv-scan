@@ -1,1 +1,40 @@
-
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>KDTV Nhập Khẩu</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="KDTV">
+<meta name="theme-color" content="#1b5230">
+<style>
+  html, body { margin: 0; height: 100%; background: #1b5230; overflow: hidden; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  #msg { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font: 16px -apple-system, system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div id="msg">Đang mở KDTV Nhập Khẩu…</div>
+<script>
+/* ===== LINK WEBAPP (…/exec) ===== */
+var EXEC = 'https://script.google.com/macros/s/AKfycbwRupZZBegrrr-YHJ75JDyag4ljabOz301nYp4JoNli0F7dqORX8lmP2jA3Xfq4g3m8/exec';
+(function () {
+  var get = function () { try { return localStorage.getItem('kd_tok') || ''; } catch (e) { return ''; } };
+  var put = function (v) { try { v ? localStorage.setItem('kd_tok', v) : localStorage.removeItem('kd_tok'); } catch (e) {} };
+  if (location.hash || location.search) try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  var T = get(), f = document.createElement('iframe');
+  f.allow = 'camera; clipboard-read; clipboard-write; fullscreen';
+  f.src = EXEC + (T ? (EXEC.indexOf('?') < 0 ? '?' : '&') + 'k=' + encodeURIComponent(T) : '');
+  f.onload = function () { var m = document.getElementById('msg'); if (m) m.remove(); };
+  document.body.appendChild(f);
+  addEventListener('message', function (e) {
+    var d = e.data || {};
+    if (d.type !== 'kdtv-tok') return;
+    try { if (!/(^|\.)googleusercontent\.com$/.test(new URL(e.origin).hostname)) return; } catch (x) { return; }
+    put(d.tok || '');
+  });
+})();
+</script>
+</body>
+</html>
