@@ -50,9 +50,27 @@
     return urls.reduce((p, u) => p.then(ok => ok || new Promise(r => { const s = document.createElement('script'); s.src = u; s.onload = () => r(!!window.jsQR); s.onerror = () => r(false); document.head.appendChild(s); })), Promise.resolve(!!window.jsQR));
   }
 
+
+  // Mở camera: thử lại vài lần (tab quét trước có thể còn giữ camera) – iPhone hay báo NotReadableError/AbortError lúc này
+  async function camOpen(c) {
+    let err;
+    for (let i = 0; i < 4; i++) {
+      try { return await navigator.mediaDevices.getUserMedia(c); }
+      catch (e) { err = e; if (e && /NotAllowed|Security/.test(e.name)) break; await new Promise(r => setTimeout(r, 600 * (i + 1))); }
+    }
+    throw err;
+  }
+  // Rời trang / tắt màn hình -> tắt camera ngay (để lần mở sau không bị kẹt); quay lại -> tải lại trang, camera bật lại sạch sẽ
+  let __hid = false;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { __hid = true; try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {} }
+    else if (__hid) { __hid = false; location.reload(); }
+  });
+  addEventListener('pagehide', () => { try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {} });
+
   async function start() {
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+      stream = await camOpen({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
     } catch (e) {
       $('msg').innerHTML = '<b>Không mở được camera.</b><br>Vào Cài đặt → Safari → Camera → Cho phép, rồi tải lại trang.<br><small>(' + esc(e.name + ': ' + e.message) + ')</small>';
       return;
@@ -128,8 +146,8 @@
     const loadIdx = async () => { try { const x = await get('act=tidx'); if (x && x.m) { IDX = x; LS('tra_idx', JSON.stringify(x)); } else if (x && x.error) $('msg').innerHTML = '<b>' + esc(x.error) + '</b>'; } catch (e) {} };
     if (!IDX) { $('msg').textContent = 'Đang tải bảng tra hồ sơ 6 tháng…'; await loadIdx(); } else loadIdx();
     // Camera
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }); }
-    catch (e) { $('msg').innerHTML = '<b>Không mở được camera.</b><br>Cài đặt → Safari → Camera → Cho phép, rồi tải lại trang.'; return; }
+    try { stream = await camOpen({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }); }
+    catch (e) { $('msg').innerHTML = '<b>Không mở được camera.</b><br>Đóng các tab quét cũ rồi bấm <button onclick="location.reload()" style="padding:6px 14px;border-radius:999px;border:0;background:#22663b;color:#fff;font-weight:600">Thử lại</button><br><small>Nếu vẫn không được: Cài đặt → Chrome → Camera → Cho phép.</small>'; return; }
     const v = $('v'); v.srcObject = stream; try { await v.play(); } catch (e) {}
     try { const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {}; if (cap.zoom) await tr.applyConstraints({ advanced: [{ zoom: Math.min(cap.zoom.max, 2) }] }); } catch (e) {}
     // Bộ đọc mã vạch: BarcodeDetector có sẵn, không có (iPhone) thì nạp bản zxing-cpp (WebAssembly)
@@ -192,8 +210,8 @@
     document.head.appendChild(css);
     $('msg').insertAdjacentHTML('afterend', '<div id="hist"></div>');
     if (!ID || !API) { $('msg').innerHTML = '<b>Thiếu thông tin phiên quét.</b><br>Mở lại bằng nút Quét trong app.'; return; }
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }); }
-    catch (e) { $('msg').innerHTML = '<b>Không mở được camera.</b><br>Cài đặt → Safari → Camera → Cho phép, rồi tải lại trang.'; return; }
+    try { stream = await camOpen({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }); }
+    catch (e) { $('msg').innerHTML = '<b>Không mở được camera.</b><br>Đóng các tab quét cũ rồi bấm <button onclick="location.reload()" style="padding:6px 14px;border-radius:999px;border:0;background:#22663b;color:#fff;font-weight:600">Thử lại</button><br><small>Nếu vẫn không được: Cài đặt → Chrome → Camera → Cho phép.</small>'; return; }
     const v = $('v'); v.srcObject = stream; try { await v.play(); } catch (e) {}
     let localBD = false;
     const addJs = u => new Promise(r => { const sc = document.createElement('script'); sc.src = u; sc.onload = () => r('BarcodeDetector' in window); sc.onerror = () => r(false); document.head.appendChild(sc); });
