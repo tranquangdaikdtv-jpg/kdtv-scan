@@ -60,12 +60,9 @@
     }
     throw err;
   }
-  // Rời trang / tắt màn hình -> tắt camera ngay (để lần mở sau không bị kẹt); quay lại -> tải lại trang, camera bật lại sạch sẽ
-  let __hid = false;
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { __hid = true; try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {} }
-    else if (__hid) { __hid = false; location.reload(); }
-  });
+  // Trang quét mở NGAY TRONG app (khung phủ trên kdtv2.info) -> không rời trang nên iPhone chỉ hỏi quyền camera 1 lần mỗi lần mở app
+  const INFRAME = window.parent !== window;
+  const toApp = m => { try { if (window.opener) window.opener.postMessage(m, '*'); else if (INFRAME) window.parent.postMessage({ type: 'kdtv-relay', m }, '*'); } catch (e) {} };
   addEventListener('pagehide', () => { try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {} });
 
   async function start() {
@@ -116,14 +113,14 @@
     stop(); buzz();
     $('msg').innerHTML = '<div class="ok">Đã quét được<br><span class="code">' + esc(code) + '</span><br><small>Đang gửi về app…</small></div>';
     // 1) Gửi thẳng về tab app (nếu còn liên kết)
-    try { if (window.opener && ID) window.opener.postMessage({ type: 'qr-scan', id: ID, code }, '*'); } catch (e) {}
+    if (ID) toApp({ type: 'qr-scan', id: ID, code });
     // 2) Gửi qua máy chủ Apps Script (dự phòng, app tự lấy về)
     if (API && ID) { try { await fetch(API, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id: ID, code }) }); } catch (e) {} }
     if (!ID) { $('msg').innerHTML = '<div class="ok">Mã: <span class="code">' + esc(code) + '</span></div><button class="btn" onclick="location.reload()">Quét mã khác</button>'; return; }
     $('msg').innerHTML = '<div class="ok">✓ Đã gửi <span class="code">' + esc(code) + '</span> về app</div><button class="btn" onclick="done(true)">Quay lại app</button>';
     setTimeout(() => done(true), 400);
   }
-  function done() { stop(); try { window.close(); } catch (e) {} setTimeout(() => { if (!finished) history.back(); }, 300); }
+  function done() { stop(); if (INFRAME) { try { window.parent.postMessage({ type: 'kdtv-scan-close' }, '*'); } catch (e) {} return; } try { window.close(); } catch (e) {} setTimeout(() => { if (!finished) history.back(); }, 300); }
 
   // ===================== CHẾ ĐỘ QUÉT LIÊN TỤC (?mode=tra) =====================
   // App mở: scan.html?mode=tra#tok=<phiên đăng nhập>&api=<link /exec>. Lưu lại trên máy -> lần sau mở thẳng (thêm vào Màn hình chính).
@@ -147,7 +144,7 @@
     if (!IDX) { $('msg').textContent = 'Đang tải bảng tra hồ sơ 6 tháng…'; await loadIdx(); } else loadIdx();
     // Camera
     try { stream = await camOpen({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }); }
-    catch (e) { $('msg').innerHTML = '<b>Không mở được camera.</b><br>Đóng các tab quét cũ rồi bấm <button onclick="location.reload()" style="padding:6px 14px;border-radius:999px;border:0;background:#22663b;color:#fff;font-weight:600">Thử lại</button><br><small>Nếu vẫn không được: Cài đặt → Chrome → Camera → Cho phép.</small>'; return; }
+    catch (e) { $('msg').innerHTML = '<b>Không mở được camera.</b><br>Bấm <button onclick="location.reload()" style="padding:6px 14px;border-radius:999px;border:0;background:#22663b;color:#fff;font-weight:600">Thử lại</button><br><small>Nếu vẫn không được: Cài đặt → Chrome → Camera → Cho phép.</small>'; return; }
     const v = $('v'); v.srcObject = stream; try { await v.play(); } catch (e) {}
     try { const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {}; if (cap.zoom) await tr.applyConstraints({ advanced: [{ zoom: Math.min(cap.zoom.max, 2) }] }); } catch (e) {}
     // Bộ đọc mã vạch: BarcodeDetector có sẵn, không có (iPhone) thì nạp bản zxing-cpp (WebAssembly)
@@ -203,7 +200,7 @@
   // ===================== CHẾ ĐỘ QUÉT LIÊN TỤC GỬI VỀ APP (?mode=multi) =====================
   // Dùng cho trang Giám định / Đối chiếu: mỗi mã mới quét được -> gửi ngay về app (trực tiếp + qua máy chủ), camera vẫn chạy để quét tiếp.
   async function multiStart() {
-    const KIND = P.get('kind') === 'barcode' ? 'barcode' : 'qr', ONCE = P.get('once') === '1';   // once: đọc 1 mã -> gửi về ô đang nhập rồi đóng
+    const KR = P.get('kind'), KIND = KR === 'barcode' ? 'barcode' : KR === 'both' ? 'both' : 'qr', ONCE = P.get('once') === '1';   // once: đọc 1 mã -> gửi về ô đang nhập rồi đóng
     document.title = ONCE ? 'Quét mã' : 'Quét liên tục'; $('title').textContent = (ONCE ? 'Quét: ' : 'Quét liên tục: ') + LABEL;
     const css = document.createElement('style'); css.textContent = `.view{height:calc(${KIND === 'qr' ? 'min(72vw,52vh)' : 'min(62vw,52vh)'} + 16px)}.frame{width:${KIND === 'qr' ? 'min(72vw,52vh);height:min(72vw,52vh)' : '94vw;height:min(62vw,52vh)'};max-height:none;border-width:4px}.msg{padding:8px 12px;font-size:.9rem}
       #hist{margin:8px 12px 16px;padding-bottom:110px;font-size:1rem}#hist div{display:flex;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.12);padding:6px 2px}#hist b{font-size:1.15rem}`;
@@ -211,7 +208,7 @@
     $('msg').insertAdjacentHTML('afterend', '<div id="hist"></div>');
     if (!ID || !API) { $('msg').innerHTML = '<b>Thiếu thông tin phiên quét.</b><br>Mở lại bằng nút Quét trong app.'; return; }
     try { stream = await camOpen({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }); }
-    catch (e) { $('msg').innerHTML = '<b>Không mở được camera.</b><br>Đóng các tab quét cũ rồi bấm <button onclick="location.reload()" style="padding:6px 14px;border-radius:999px;border:0;background:#22663b;color:#fff;font-weight:600">Thử lại</button><br><small>Nếu vẫn không được: Cài đặt → Chrome → Camera → Cho phép.</small>'; return; }
+    catch (e) { $('msg').innerHTML = '<b>Không mở được camera.</b><br>Bấm <button onclick="location.reload()" style="padding:6px 14px;border-radius:999px;border:0;background:#22663b;color:#fff;font-weight:600">Thử lại</button><br><small>Nếu vẫn không được: Cài đặt → Chrome → Camera → Cho phép.</small>'; return; }
     const v = $('v'); v.srcObject = stream; try { await v.play(); } catch (e) {}
     let localBD = false;
     const addJs = u => new Promise(r => { const sc = document.createElement('script'); sc.src = u; sc.onload = () => r('BarcodeDetector' in window); sc.onerror = () => r(false); document.head.appendChild(sc); });
@@ -220,7 +217,7 @@
     if (!('BarcodeDetector' in window)) { $('msg').textContent = 'Không tải được bộ đọc mã – kiểm tra mạng.'; return; }
     try { if (localBD && window.BarcodeDetectionAPI && BarcodeDetectionAPI.setZXingModuleOverrides)
       BarcodeDetectionAPI.setZXingModuleOverrides({ locateFile: (f, pre) => /\.wasm$/.test(f) ? new URL('zxing_reader.wasm', location.href).href : pre + f }); } catch (e) {}
-    const det = new BarcodeDetector({ formats: KIND === 'qr' ? ['qr_code'] : ['code_128', 'code_39', 'itf'] });   // ít loại mã -> đọc nhanh hơn
+    const det = new BarcodeDetector({ formats: KIND === 'qr' ? ['qr_code'] : KIND === 'both' ? ['code_128', 'code_39', 'itf', 'qr_code'] : ['code_128', 'code_39', 'itf'] });   // both: Mã số mẫu (QR) + Số đăng ký (mã vạch)   // ít loại mã -> đọc nhanh hơn
     try { const c0 = document.createElement('canvas'); c0.width = c0.height = 16; await det.detect(c0); } catch (e) { $('msg').textContent = 'Không khởi động được bộ đọc mã: ' + (e && e.message || e); return; }
     $('msg').textContent = ONCE ? 'Đưa ' + LABEL + ' vào khung – quét được tự điền vào app' : 'Đưa ' + LABEL + ' vào khung – quét được tự gửi về app, quét tiếp mã khác';
     const beep = () => { try { const A = window._ac || (window._ac = new (window.AudioContext || window.webkitAudioContext)()), o = A.createOscillator(), g = A.createGain();
@@ -242,9 +239,10 @@
       B.innerHTML = '<div style="font-size:1.35rem">' + esc(k) + '</div><div>' + esc(a.text || (a.ok ? '✓' : '✗')) + '</div>' + (P.get('kind') === 'barcode' ? imgBtn(String(k).replace(/^0+(?=\d)/, ''), 0) : ''); };
     const draw = () => { $('hist').innerHTML = `<div><span>Đã gửi về app (${sent.length})</span><span>quay lại app để xem</span></div>` +
       sent.map(x => `<div><b>${esc(x)}</b><span style="color:${ack[x] ? (ack[x].ok ? '#9ed36a' : '#ff8a80') : '#fff'}">${ack[x] ? esc(ack[x].text || (ack[x].ok ? '✓' : '✗')) : '✓'}</span></div>`).join(''); };
+    window.addEventListener('message', e => { if (e.data && e.data.type === 'kdtv-close') { finished = true; setTimeout(() => { stop(); done(true); }, 900); } });   // app báo đã đủ mã -> tự đóng
     window.addEventListener('message', e => { const d = e.data; const k = d && d.type === 'qr-ack' && (d.code ? String(d.code).trim() : sent[0]); if (k && !(LOOK && DS)) { ack[k] = { ok: !!d.ok, text: String(d.text || '') }; draw(); showBig(k); } });   // app báo kết quả (đối chiếu)
     const send = async code => {
-      try { if (window.opener) window.opener.postMessage({ type: 'qr-scan', id: ID, code }, '*'); } catch (e) {}
+      toApp({ type: 'qr-scan', id: ID, code });
       try { await fetch(API, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id: ID, code }) }); } catch (e) {}
     };
     const onCode = raw => {
